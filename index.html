@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="fr" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumière & Spline - Prototype</title>
+    <!-- Tailwind CSS pour le style rapide et responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Poppins', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        dark: '#0a0a0a',
+                        gold: '#d4af37',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0a0a0a;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* Effet Glassmorphism */
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-hover:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.2);
+        }
+
+        /* Spline Container */
+        .spline-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .spline-container iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        /* Overlay Gradient pour la transition vers le contenu */
+        .bottom-gradient {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 150px;
+            background: linear-gradient(to top, #0a0a0a 0%, transparent 100%);
+            pointer-events: none;
+        }
+
+        /* Animations d'apparition */
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s cubic-bezier(0.5, 0, 0, 1);
+        }
+        
+        .reveal.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Carte 3D */
+        .tilt-card {
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease;
+        }
+        
+        .tilt-content {
+            transform: translateZ(50px);
+        }
+
+        /* Scroll indicator animation */
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(10px); }
+        }
+        .animate-bounce-slow {
+            animation: bounce-slow 2s infinite ease-in-out;
+        }
+        
+        /* Glow effect sur le texte */
+        .text-glow {
+            text-shadow: 0 0 20px rgba(212, 175, 55, 0.4);
+        }
+
+        /* NOUVEAUX EFFETS WOW */
+        .noise {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            pointer-events: none; z-index: 9999; opacity: 0.04;
+            background: url('data:image/svg+xml;utf8,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noiseFilter)"/%3E%3C/svg%3E');
+        }
+        
+        @media (pointer: fine) {
+            body * { cursor: none; } /* Cache le curseur par défaut sur PC */
+        }
+        
+        .cursor-dot, .cursor-outline {
+            position: fixed; top: 0; left: 0; transform: translate(-50%, -50%);
+            border-radius: 50%; z-index: 10000; pointer-events: none;
+            display: none;
+        }
+        @media (pointer: fine) {
+            .cursor-dot, .cursor-outline { display: block; }
+        }
+        
+        .cursor-dot { width: 6px; height: 6px; background-color: #d4af37; box-shadow: 0 0 10px #d4af37, 0 0 20px #d4af37; }
+        .cursor-outline { width: 40px; height: 40px; border: 1px solid rgba(212, 175, 55, 0.4); transition: width 0.2s, height 0.2s, background-color 0.2s; }
+        
+        .glare-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            overflow: hidden; border-radius: 1rem; pointer-events: none; z-index: 10;
+        }
+        .glare {
+            position: absolute; width: 250%; height: 250%;
+            background: radial-gradient(circle at center, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0) 50%);
+            opacity: 0; transform: translate(-50%, -50%); transition: opacity 0.3s ease;
+        }
+        .tilt-card:hover .glare { opacity: 1; }
+
+        .floating-orb {
+            position: absolute; border-radius: 50%; 
+            background: radial-gradient(circle, rgba(212,175,55,0.08) 0%, transparent 60%);
+            filter: blur(40px); pointer-events: none; 
+            animation: float 12s infinite ease-in-out alternate;
+        }
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(40px, -60px) scale(1.2); }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-gold selection:text-dark relative">
+
+    <!-- Nouveaux effets globaux -->
+    <div class="noise"></div>
+    <div class="cursor-dot" id="cursor-dot"></div>
+    <div class="cursor-outline" id="cursor-outline"></div>
+
+    <!-- Navigation Fixe -->
+    <nav class="fixed w-full z-50 transition-all duration-300 px-6 py-4" id="navbar">
+        <div class="max-w-7xl mx-auto flex justify-between items-center glass rounded-full px-8 py-3">
+            <div class="text-xl font-serif font-semibold tracking-wider">Luminescence</div>
+            <div class="hidden md:flex space-x-8 text-sm uppercase tracking-widest text-gray-300">
+                <a href="#accueil" class="hover:text-gold transition-colors">Accueil</a>
+                <a href="#collection" class="hover:text-gold transition-colors">Collection</a>
+                <a href="#personnalisation" class="hover:text-gold transition-colors">Sur-mesure</a>
+            </div>
+            <button class="bg-white text-dark px-6 py-2 rounded-full text-sm font-medium hover:bg-gold transition-colors duration-300">
+                Commander
+            </button>
+        </div>
+    </nav>
+
+    <!-- Hero Section avec Spline -->
+    <section id="accueil" class="spline-container">
+        <!-- Intégration de l'iframe Spline fournie -->
+        <iframe src="https://my.spline.design/jellybyabhinand-aIdbcroYNmedswcq5rPRq9lB/" title="Animation 3D Accueil"></iframe>
+        
+        <!-- Indicateur de scroll -->
+        <div class="absolute bottom-10 left-1/2 transform -translate-x-1/2 flex flex-col items-center z-10 animate-bounce-slow pointer-events-none">
+            <span class="text-xs uppercase tracking-[0.3em] mb-2 text-gray-400">Découvrir</span>
+            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
+            </svg>
+        </div>
+        
+        <!-- Dégradé de transition -->
+        <div class="bottom-gradient"></div>
+    </section>
+
+    <!-- Introduction Section -->
+    <section class="py-24 px-6 relative z-10">
+        <div class="max-w-4xl mx-auto text-center reveal">
+            <h2 class="text-4xl md:text-5xl font-serif mb-6 leading-tight">La lumière qui vous ressemble.</h2>
+            <p class="text-gray-400 text-lg md:text-xl font-light leading-relaxed">
+                Chaque ampoule est une toile vierge. Nous sculptons la lumière pour y graver vos mots, vos souvenirs, ou vos rêves. Découvrez notre collection de lampes personnalisées, conçues pour illuminer vos moments les plus précieux.
+            </p>
+        </div>
+    </section>
+
+    <!-- Collection / Produits -->
+    <section id="collection" class="py-20 px-6 relative">
+        <!-- Orbes de lumière flottantes -->
+        <div class="floating-orb w-[400px] h-[400px] top-10 left-[-100px]"></div>
+        <div class="floating-orb w-[500px] h-[500px] bottom-10 right-[-150px]" style="animation-delay: -5s;"></div>
+
+        <div class="max-w-7xl mx-auto relative z-10">
+            <div class="flex justify-between items-end mb-16 reveal">
+                <div>
+                    <span class="text-gold uppercase tracking-widest text-sm font-semibold mb-2 block">Édition Limitée</span>
+                    <h2 class="text-3xl md:text-4xl font-serif text-glow">Pièces Maîtresses</h2>
+                </div>
+                <a href="#" class="hidden md:block text-sm border-b border-gold text-gold hover:text-white hover:border-white transition-colors pb-1">Voir toute la collection</a>
+            </div>
+
+            <!-- Grille de produits -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                
+                <!-- Produit 1 -->
+                <div class="tilt-card relative group cursor-pointer reveal">
+                    <div class="glass glass-hover rounded-2xl overflow-hidden p-4 h-full transition-all duration-500 relative">
+                        <div class="glare-container"><div class="glare"></div></div>
+                        <div class="relative h-80 rounded-xl overflow-hidden mb-6 tilt-content">
+                            <!-- Image 1 -->
+                            <img src="image1.jpg" alt="Lampe L'Étincelle" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-[1.5s] ease-out">
+                            <div class="absolute inset-0 bg-gradient-to-t from-dark/80 to-transparent"></div>
+                            <span class="absolute top-4 right-4 bg-white/10 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium border border-white/20 shadow-[0_0_10px_rgba(255,255,255,0.2)]">Meilleure Vente</span>
+                        </div>
+                        <div class="px-2 tilt-content">
+                            <h3 class="text-2xl font-serif mb-2 group-hover:text-gold transition-colors duration-300">L'Étincelle</h3>
+                            <p class="text-gray-400 text-sm mb-4 line-clamp-2 group-hover:text-gray-300 transition-colors">Ampoule à filament LED personnalisable avec le prénom ou le mot de votre choix.</p>
+                            <div class="flex justify-between items-center mt-6">
+                                <span class="text-xl font-light">89 €</span>
+                                <button class="w-10 h-10 rounded-full border border-gray-600 flex items-center justify-center group-hover:bg-gold group-hover:text-dark group-hover:border-gold group-hover:shadow-[0_0_15px_rgba(212,175,55,0.5)] transition-all duration-300">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Produit 2 -->
+                <div class="tilt-card relative group cursor-pointer reveal" style="transition-delay: 100ms;">
+                    <div class="glass glass-hover rounded-2xl overflow-hidden p-4 h-full transition-all duration-500 relative">
+                        <div class="glare-container"><div class="glare"></div></div>
+                        <div class="relative h-80 rounded-xl overflow-hidden mb-6 tilt-content">
+                            <!-- Image 2 -->
+                            <img src="image2.jpg" alt="Lampe Voie Lactée" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-[1.5s] ease-out">
+                            <div class="absolute inset-0 bg-gradient-to-t from-dark/80 to-transparent"></div>
+                        </div>
+                        <div class="px-2 tilt-content">
+                            <h3 class="text-2xl font-serif mb-2 group-hover:text-gold transition-colors duration-300">Voie Lactée</h3>
+                            <p class="text-gray-400 text-sm mb-4 line-clamp-2 group-hover:text-gray-300 transition-colors">Gravure 3D de la carte du ciel exacte de la nuit de votre rencontre ou naissance.</p>
+                            <div class="flex justify-between items-center mt-6">
+                                <span class="text-xl font-light">129 €</span>
+                                <button class="w-10 h-10 rounded-full border border-gray-600 flex items-center justify-center group-hover:bg-gold group-hover:text-dark group-hover:border-gold group-hover:shadow-[0_0_15px_rgba(212,175,55,0.5)] transition-all duration-300">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Produit 3 -->
+                <div class="tilt-card relative group cursor-pointer reveal" style="transition-delay: 200ms;">
+                    <div class="glass glass-hover rounded-2xl overflow-hidden p-4 h-full transition-all duration-500 relative">
+                        <div class="glare-container"><div class="glare"></div></div>
+                        <div class="relative h-80 rounded-xl overflow-hidden mb-6 tilt-content">
+                            <!-- Image 3 -->
+                            <img src="image3.jpg" alt="Lampe Aura" class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-[1.5s] ease-out">
+                            <div class="absolute inset-0 bg-gradient-to-t from-dark/80 to-transparent"></div>
+                        </div>
+                        <div class="px-2 tilt-content">
+                            <h3 class="text-2xl font-serif mb-2 group-hover:text-gold transition-colors duration-300">L'Aura</h3>
+                            <p class="text-gray-400 text-sm mb-4 line-clamp-2 group-hover:text-gray-300 transition-colors">Socle en noyer massif gravé et globe en verre soufflé. Lumière chaude et ajustable.</p>
+                            <div class="flex justify-between items-center mt-6">
+                                <span class="text-xl font-light">149 €</span>
+                                <button class="w-10 h-10 rounded-full border border-gray-600 flex items-center justify-center group-hover:bg-gold group-hover:text-dark group-hover:border-gold group-hover:shadow-[0_0_15px_rgba(212,175,55,0.5)] transition-all duration-300">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- Section Création / Process -->
+    <section id="personnalisation" class="py-24 relative overflow-hidden">
+        <!-- Glow background effect -->
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gold/10 blur-[120px] rounded-full pointer-events-none"></div>
+        
+        <div class="max-w-7xl mx-auto px-6 relative z-10 text-center reveal">
+            <h2 class="text-3xl md:text-5xl font-serif mb-16">L'art de la personnalisation</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-12">
+                <div>
+                    <div class="w-16 h-16 mx-auto glass rounded-2xl flex items-center justify-center text-2xl font-serif mb-6 text-gold">1</div>
+                    <h4 class="text-xl font-medium mb-3">Le choix de l'écrin</h4>
+                    <p class="text-gray-400 text-sm">Sélectionnez la forme de votre ampoule et le matériau de votre socle (bois, marbre, laiton).</p>
+                </div>
+                <div>
+                    <div class="w-16 h-16 mx-auto glass rounded-2xl flex items-center justify-center text-2xl font-serif mb-6 text-gold">2</div>
+                    <h4 class="text-xl font-medium mb-3">Votre message</h4>
+                    <p class="text-gray-400 text-sm">Transmettez-nous le mot, la date ou le dessin à graver au cœur du filament ou sur le socle.</p>
+                </div>
+                <div>
+                    <div class="w-16 h-16 mx-auto glass rounded-2xl flex items-center justify-center text-2xl font-serif mb-6 text-gold">3</div>
+                    <h4 class="text-xl font-medium mb-3">La magie opère</h4>
+                    <p class="text-gray-400 text-sm">Notre atelier façonne votre création sur-mesure, prête à illuminer votre intérieur en 72h.</p>
+                </div>
+            </div>
+            
+            <div class="mt-16">
+                <button class="bg-gradient-to-r from-gold to-yellow-600 text-dark px-10 py-4 rounded-full text-lg font-semibold hover:shadow-[0_0_30px_rgba(212,175,55,0.4)] transition-all duration-300 transform hover:-translate-y-1">
+                    Créer ma lampe unique
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="border-t border-white/10 pt-16 pb-8 px-6 mt-12 glass">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center">
+            <div class="text-2xl font-serif mb-6 md:mb-0">Luminescence</div>
+            <div class="flex space-x-6 text-gray-400 text-sm">
+                <a href="#" class="hover:text-white transition">Instagram</a>
+                <a href="#" class="hover:text-white transition">Pinterest</a>
+                <a href="#" class="hover:text-white transition">Contact</a>
+                <a href="#" class="hover:text-white transition">CGV</a>
+            </div>
+        </div>
+        <div class="max-w-7xl mx-auto text-center text-gray-600 text-xs mt-12">
+            &copy; 2026 Luminescence. Tous droits réservés. Design Prototype.
+        </div>
+    </footer>
+
+    <!-- Scripts pour les interactions -->
+    <script>
+        // 1. Navbar Glass Effect au scroll
+        const navbar = document.getElementById('navbar');
+        window.addEventListener('scroll', () => {
+            if (window.scrollY > 50) {
+                navbar.classList.add('bg-dark/80', 'backdrop-blur-md');
+                navbar.classList.remove('py-4');
+                navbar.classList.add('py-2');
+            } else {
+                navbar.classList.remove('bg-dark/80', 'backdrop-blur-md');
+                navbar.classList.remove('py-2');
+                navbar.classList.add('py-4');
+            }
+        });
+
+        // 2. Animation d'apparition au scroll (Intersection Observer)
+        const observerOptions = {
+            root: null,
+            rootMargin: '0px',
+            threshold: 0.15
+        };
+
+        const observer = new IntersectionObserver((entries, observer) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('active');
+                    observer.unobserve(entry.target); // Ne s'anime qu'une fois
+                }
+            });
+        }, observerOptions);
+
+        document.querySelectorAll('.reveal').forEach(el => {
+            observer.observe(el);
+        });
+
+        // 3. Effet 3D Tilt + Glare sur les cartes de produits
+        const cards = document.querySelectorAll('.tilt-card');
+        
+        cards.forEach(card => {
+            const glare = card.querySelector('.glare');
+
+            card.addEventListener('mousemove', e => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                const centerX = rect.width / 2;
+                const centerY = rect.height / 2;
+                
+                // Calcul de la rotation avec plus d'intensité
+                const rotateX = ((y - centerY) / centerY) * -15;
+                const rotateY = ((x - centerX) / centerX) * 15;
+                
+                card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.03, 1.03, 1.03)`;
+                
+                // Mouvement du reflet
+                if(glare) {
+                    glare.style.left = `${x}px`;
+                    glare.style.top = `${y}px`;
+                }
+            });
+            
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = `perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)`;
+                if(glare) {
+                    glare.style.left = `50%`;
+                    glare.style.top = `50%`;
+                }
+            });
+        });
+
+        // 4. Custom Cursor Interactif
+        if (window.matchMedia("(pointer: fine)").matches) {
+            const cursorDot = document.getElementById('cursor-dot');
+            const cursorOutline = document.getElementById('cursor-outline');
+            
+            window.addEventListener('mousemove', (e) => {
+                const posX = e.clientX;
+                const posY = e.clientY;
+                
+                cursorDot.style.left = `${posX}px`;
+                cursorDot.style.top = `${posY}px`;
+                
+                cursorOutline.animate({
+                    left: `${posX}px`,
+                    top: `${posY}px`
+                }, { duration: 400, fill: "forwards" });
+            });
+
+            // Effet hover sur les éléments cliquables
+            document.querySelectorAll('a, button, .tilt-card').forEach(el => {
+                el.addEventListener('mouseenter', () => {
+                    cursorOutline.style.width = '60px';
+                    cursorOutline.style.height = '60px';
+                    cursorOutline.style.backgroundColor = 'rgba(212, 175, 55, 0.1)';
+                    cursorDot.style.transform = 'translate(-50%, -50%) scale(1.5)';
+                });
+                el.addEventListener('mouseleave', () => {
+                    cursorOutline.style.width = '40px';
+                    cursorOutline.style.height = '40px';
+                    cursorOutline.style.backgroundColor = 'transparent';
+                    cursorDot.style.transform = 'translate(-50%, -50%) scale(1)';
+                });
+            });
+        }
+    </script>
+</body>
+</html>
